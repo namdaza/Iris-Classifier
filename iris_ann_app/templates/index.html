@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Iris Classifier (ANN)</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="theme-dark">
+  <div class="bg-ombre"></div>
+  <div class="bg-flowers"></div>
+
+  <div class="page">
+    <header class="hero center">
+      <div class="hero-copy">
+        <h1><span class="accent">Iris</span> Classifier — ANN</h1>
+        <p>Upload a trained <code>.h5</code> model or use the default one, then enter features to predict the species.</p>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <svg viewBox="0 0 120 120" class="flower">
+          <defs>
+            <radialGradient id="g" cx="50%" cy="40%">
+              <stop offset="0%" stop-color="#fff"/>
+              <stop offset="100%" stop-color="#c77dff"/>
+            </radialGradient>
+          </defs>
+          <g opacity="0.9">
+            <circle cx="60" cy="60" r="8" fill="#ffb3ff"/>
+            <path d="M60 14c10 10 14 20 0 30c-14-10-10-20 0-30z" fill="url(#g)"/>
+            <path d="M106 60c-10 10-20 14-30 0c10-14 20-10 30 0z" fill="url(#g)"/>
+            <path d="M60 106c-10-10-14-20 0-30c14 10 10 20 0 30z" fill="url(#g)"/>
+            <path d="M14 60c10-10 20-14 30 0c-10 14-20 10-30 0z" fill="url(#g)"/>
+          </g>
+        </svg>
+      </div>
+    </header>
+
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        <div class="flash">
+          {% for m in messages %}<p>{{ m }}</p>{% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <main class="single-column">
+      <section class="center">
+        <div class="card card-emphasis elevated">
+          <div class="card-head">
+            <h2>Input features</h2>
+            <span class="chip subtle">Model: {{ model_used }}</span>
+          </div>
+
+          <form action="{{ url_for('predict') }}" method="POST" enctype="multipart/form-data" class="form">
+            <!-- Interesting widgets: number + slider pairs, ratios chip row, lucky button -->
+            <div class="row pair">
+              <label>Sepal length (cm)
+                <input id="sepal_length" name="sepal_length" type="number" step="0.1"
+                       min="{{ ranges.sepal_length[0] }}" max="{{ ranges.sepal_length[1] }}"
+                       value="{{ last.get('sepal_length','') }}" placeholder="{{ ranges.sepal_length[0] }} - {{ ranges.sepal_length[1] }}" required>
+              </label>
+              <input id="s_sepal_length" class="slider" type="range" step="0.1"
+                     min="{{ ranges.sepal_length[0] }}" max="{{ ranges.sepal_length[1] }}"
+                     value="{{ last.get('sepal_length', (ranges.sepal_length[0]+ranges.sepal_length[1])/2) }}">
+            </div>
+
+            <div class="row pair">
+              <label>Sepal width (cm)
+                <input id="sepal_width" name="sepal_width" type="number" step="0.1"
+                       min="{{ ranges.sepal_width[0] }}" max="{{ ranges.sepal_width[1] }}"
+                       value="{{ last.get('sepal_width','') }}" placeholder="{{ ranges.sepal_width[0] }} - {{ ranges.sepal_width[1] }}" required>
+              </label>
+              <input id="s_sepal_width" class="slider" type="range" step="0.1"
+                     min="{{ ranges.sepal_width[0] }}" max="{{ ranges.sepal_width[1] }}"
+                     value="{{ last.get('sepal_width', (ranges.sepal_width[0]+ranges.sepal_width[1])/2) }}">
+            </div>
+
+            <div class="row pair">
+              <label>Petal length (cm)
+                <input id="petal_length" name="petal_length" type="number" step="0.1"
+                       min="{{ ranges.petal_length[0] }}" max="{{ ranges.petal_length[1] }}"
+                       value="{{ last.get('petal_length','') }}" placeholder="{{ ranges.petal_length[0] }} - {{ ranges.petal_length[1] }}" required>
+              </label>
+              <input id="s_petal_length" class="slider" type="range" step="0.1"
+                     min="{{ ranges.petal_length[0] }}" max="{{ ranges.petal_length[1] }}"
+                     value="{{ last.get('petal_length', (ranges.petal_length[0]+ranges.petal_length[1])/2) }}">
+            </div>
+
+            <div class="row pair">
+              <label>Petal width (cm)
+                <input id="petal_width" name="petal_width" type="number" step="0.1"
+                       min="{{ ranges.petal_width[0] }}" max="{{ ranges.petal_width[1] }}"
+                       value="{{ last.get('petal_width','') }}" placeholder="{{ ranges.petal_width[0] }} - {{ ranges.petal_width[1] }}" required>
+              </label>
+              <input id="s_petal_width" class="slider" type="range" step="0.1"
+                     min="{{ ranges.petal_width[0] }}" max="{{ ranges.petal_width[1] }}"
+                     value="{{ last.get('petal_width', (ranges.petal_width[0]+ranges.petal_width[1])/2) }}">
+            </div>
+
+            <div class="chips-row" id="derived-chips">
+              <span class="chip">Petal L/W ≈ <b id="petal_ratio">–</b></span>
+              <span class="chip">Sepal L/W ≈ <b id="sepal_ratio">–</b></span>
+              <span class="chip">Petal “area” ≈ <b id="petal_area">–</b></span>
+              <button type="button" class="btn btn-primary" id="lucky">I'm feeling floral</button>
+            </div>
+
+            <div class="upload-grid">
+              <div class="upload-col">
+                <p>Upload your trained model (.h5) — optional</p>
+                <input type="file" name="model_file" accept=".h5">
+              </div>
+              <div class="upload-col">
+                <p>Upload an illustration image (optional)</p>
+                <input type="file" name="flower_image" accept="image/*" id="flower_image">
+                {% if image_url %}
+                  <div class="preview"><img src="{{ image_url }}" alt="Uploaded flower" /></div>
+                {% endif %}
+              </div>
+            </div>
+
+            <div class="actions">
+              <button type="submit" class="btn btn-primary">Predict species</button>
+              <button type="button" class="btn btn-alt1" id="clear">Clear form</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="grid-2">
+          <div class="card ranges">
+            <h3>Typical data ranges (Iris dataset)</h3>
+            <ul>
+              <li>Sepal length: {{ ranges.sepal_length[0] }} – {{ ranges.sepal_length[1] }} cm</li>
+              <li>Sepal width: {{ ranges.sepal_width[0] }} – {{ ranges.sepal_width[1] }} cm</li>
+              <li>Petal length: {{ ranges.petal_length[0] }} – {{ ranges.petal_length[1] }} cm</li>
+              <li>Petal width: {{ ranges.petal_width[0] }} – {{ ranges.petal_width[1] }} cm</li>
+            </ul>
+          </div>
+
+          <div class="card credits">
+            <h3>Team</h3>
+            <ul>
+              <li>Nguyễn Đức Tống Thái Hà — <span class="id">31231025475</span></li>
+              <li>Lê Văn Nam — <span class="id">31231027745</span></li>
+              <li>Nguyễn Thị Mỹ Trinh — <span class="id">31241023081</span></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p>Made for coursework • TensorFlow + Flask</p>
+    </footer>
+  </div>
+
+  {% if prediction %}
+  <script id="prediction-json" type="application/json">{{ prediction | tojson }}</script>
+  {% endif %}
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
